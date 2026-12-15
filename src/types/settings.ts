@@ -61,7 +61,7 @@ export interface GameSettings extends TouchSettings {
 
 export const BALANCED_MOBILE_SETTINGS: Partial<GameSettings> = {
   graphicsQuality: 'medium',
-  targetFps: 60,
+  targetFps: 30,
   drawDistance: 'medium',
   antiAliasing: 'off',
   resolutionScale: 1.0,
