@@ -47,19 +47,36 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          export ANDROID_HOME="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
-          export ANDROID_SDK_ROOT="$ANDROID_HOME"
-          SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager -print -quit)"
-          if [ -z "$SDKMANAGER" ] || [ ! -x "$SDKMANAGER" ]; then
-            echo "sdkmanager not found below $ANDROID_HOME/cmdline-tools" >&2
-            find "$ANDROID_HOME" -maxdepth 4 -type f -name sdkmanager -print || true
+          ANDROID_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          if [ -z "$ANDROID_ROOT" ]; then
+            for candidate in /usr/local/lib/android/sdk /opt/android-sdk /opt/hostedtoolcache/android-sdk; do
+              if [ -d "$candidate" ]; then ANDROID_ROOT="$candidate"; break; fi
+            done
+          fi
+          if [ -z "$ANDROID_ROOT" ] || [ ! -d "$ANDROID_ROOT" ]; then
+            echo "Android SDK root not found on runner" >&2
+            env | sort | grep -E 'ANDROID|SDK' || true
             exit 1
           fi
-          echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
-          echo "ANDROID_SDK_ROOT=$ANDROID_SDK_ROOT" >> "$GITHUB_ENV"
-          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          SDKMANAGER="$(find "$ANDROID_ROOT" -type f -name sdkmanager -print -quit)"
+          if [ -z "$SDKMANAGER" ] || [ ! -x "$SDKMANAGER" ]; then
+            echo "sdkmanager not found under $ANDROID_ROOT" >&2
+            find /usr/local/lib/android /opt -type f -name sdkmanager -print 2>/dev/null || true
+            exit 1
+          fi
+          export ANDROID_HOME="$ANDROID_ROOT"
+          export ANDROID_SDK_ROOT="$ANDROID_ROOT"
+          echo "ANDROID_HOME=$ANDROID_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$ANDROID_ROOT" >> "$GITHUB_ENV"
+          echo "$ANDROID_ROOT/platform-tools" >> "$GITHUB_PATH"
           echo "$(dirname "$SDKMANAGER")" >> "$GITHUB_PATH"
-          (yes || true) | "$SDKMANAGER" --licenses
+          set +e
+          yes | "$SDKMANAGER" --licenses
+          LICENSE_STATUS=$?
+          set -e
+          if [ "$LICENSE_STATUS" -ne 0 ]; then
+            echo "sdkmanager license command exited $LICENSE_STATUS; continuing to package install"
+          fi
           "$SDKMANAGER" --install "platform-tools" "platforms;android-36" "build-tools;36.0.0"
 
       - name: Install locked JavaScript dependencies
