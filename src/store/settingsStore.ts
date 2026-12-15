@@ -152,25 +152,39 @@ export function loadSettingsFromStorage(isAndroidDevice: boolean = isMobileOrAnd
       validated.espEnabled = parsed.espEnabled;
     }
 
-    // Migration of legacy stale desktop defaults on Android / mobile:
-    if (isAndroidDevice) {
-      if (validated.graphicsConfiguredByUser !== true) {
-        if (validated.graphicsQuality === 'very_high' || !validated.graphicsQuality) {
-          validated.graphicsQuality = 'medium';
-          validated.antiAliasing = 'off';
-          validated.resolutionScale = 1.0;
-          validated.shadowsEnabled = false;
-          validated.postProcessingEnabled = false;
-          validated.graphicsConfiguredByUser = false;
-          saveSettingsToStorage({
-            graphicsQuality: 'medium',
-            antiAliasing: 'off',
-            resolutionScale: 1.0,
-            shadowsEnabled: false,
-            postProcessingEnabled: false,
-            graphicsConfiguredByUser: false,
-          });
-        }
+    // Android-first migration: apply a conservative sustained-performance profile
+    // to untouched defaults while preserving every explicitly configured graphics choice.
+    if (isAndroidDevice && validated.graphicsConfiguredByUser !== true) {
+      const mobileUpdates: Partial<GameSettings> = {};
+      if (validated.graphicsQuality === 'very_high' || !validated.graphicsQuality) {
+        validated.graphicsQuality = 'medium';
+        validated.antiAliasing = 'off';
+        validated.resolutionScale = 1.0;
+        validated.shadowsEnabled = false;
+        validated.postProcessingEnabled = false;
+        validated.graphicsConfiguredByUser = false;
+        Object.assign(mobileUpdates, {
+          graphicsQuality: 'medium',
+          antiAliasing: 'off',
+          resolutionScale: 1.0,
+          shadowsEnabled: false,
+          postProcessingEnabled: false,
+          graphicsConfiguredByUser: false,
+        });
+      }
+
+      // Existing installations may have persisted the former 60/120 FPS default.
+      // Start at 30 FPS on Android unless the player has explicitly customized graphics.
+      if (validated.targetFps === undefined || validated.targetFps === 60 || validated.targetFps === 120) {
+        validated.targetFps = 30;
+        mobileUpdates.targetFps = 30;
+      }
+      if (validated.drawDistance === 'far' || validated.drawDistance === 'ultra' || !validated.drawDistance) {
+        validated.drawDistance = 'medium';
+        mobileUpdates.drawDistance = 'medium';
+      }
+      if (Object.keys(mobileUpdates).length > 0) {
+        saveSettingsToStorage(mobileUpdates);
       }
     }
 
