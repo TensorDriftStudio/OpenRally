@@ -82,6 +82,9 @@ jobs:
       - name: Build the original web game bundle
         run: npm run build
 
+      - name: Build the original web game bundle
+        run: npm run build
+
       - name: Sync the existing Capacitor Android project
         run: npx cap sync android
 
