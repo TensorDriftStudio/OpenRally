@@ -79,6 +79,9 @@ jobs:
       - name: Run TypeScript, lint, and platform-independent unit tests
         run: npm run check
 
+      - name: Build the original web game bundle
+        run: npm run build
+
       - name: Sync the existing Capacitor Android project
         run: npx cap sync android
 
