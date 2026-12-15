@@ -20,9 +20,9 @@ concurrency:
 
 jobs:
   verify-and-build:
-    name: Typecheck, tests, and Android debug APK
+    name: Typecheck, lint, unit tests, and Android debug APK
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - name: Checkout original OpenRally source
         uses: actions/checkout@v5
@@ -70,19 +70,13 @@ jobs:
           echo "ANDROID_SDK_ROOT=$ANDROID_ROOT" >> "$GITHUB_ENV"
           echo "$ANDROID_ROOT/platform-tools" >> "$GITHUB_PATH"
           echo "$(dirname "$SDKMANAGER")" >> "$GITHUB_PATH"
-          set +e
-          yes | "$SDKMANAGER" --licenses
-          LICENSE_STATUS=$?
-          set -e
-          if [ "$LICENSE_STATUS" -ne 0 ]; then
-            echo "sdkmanager license command exited $LICENSE_STATUS; continuing to package install"
-          fi
+          (yes || true) | "$SDKMANAGER" --licenses
           "$SDKMANAGER" --install "platform-tools" "platforms;android-36" "build-tools;36.0.0"
 
       - name: Install locked JavaScript dependencies
         run: npm ci
 
-      - name: Run TypeScript, lint, and unit-test gates
+      - name: Run TypeScript, lint, and platform-independent unit tests
         run: npm run check
 
       - name: Sync the existing Capacitor Android project
@@ -94,10 +88,16 @@ jobs:
           chmod +x ./gradlew
           ./gradlew --no-daemon --stacktrace assembleDebug
 
-      - name: Verify APK output
+      - name: Verify APK output and SHA256
         run: |
           test -s android/app/build/outputs/apk/debug/app-debug.apk
           sha256sum android/app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Run post-build APK acceptance tests
+        env:
+          OPENRALLY_REQUIRE_LIVE_APK: "1"
+          OPENRALLY_APK_PATH: android/app/build/outputs/apk/debug/app-debug.apk
+        run: npx vitest run tests/adversarial_m8_challenger2.test.ts tests/e2e/apk_validator.test.ts
 
       - name: Upload installable debug APK
         uses: actions/upload-artifact@v4
