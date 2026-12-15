@@ -27,6 +27,9 @@ jobs:
       - name: Checkout original OpenRally source
         uses: actions/checkout@v5
 
+      - name: Package original project source for local-build fallback
+        run: git archive --format=zip --output OpenRally-Android-Port-Source.zip HEAD
+
       - name: Set up Node.js
         uses: actions/setup-node@v5
         with:
@@ -41,11 +44,23 @@ jobs:
           cache: gradle
 
       - name: Install required Android SDK packages
+        shell: bash
         run: |
-          echo "$ANDROID_HOME/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
+          set -euo pipefail
+          export ANDROID_HOME="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          export ANDROID_SDK_ROOT="$ANDROID_HOME"
+          SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager -print -quit)"
+          if [ -z "$SDKMANAGER" ] || [ ! -x "$SDKMANAGER" ]; then
+            echo "sdkmanager not found below $ANDROID_HOME/cmdline-tools" >&2
+            find "$ANDROID_HOME" -maxdepth 4 -type f -name sdkmanager -print || true
+            exit 1
+          fi
+          echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$ANDROID_SDK_ROOT" >> "$GITHUB_ENV"
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
-          yes | sdkmanager --licenses
-          sdkmanager --install "platform-tools" "platforms;android-36" "build-tools;36.0.0"
+          echo "$(dirname "$SDKMANAGER")" >> "$GITHUB_PATH"
+          (yes || true) | "$SDKMANAGER" --licenses
+          "$SDKMANAGER" --install "platform-tools" "platforms;android-36" "build-tools;36.0.0"
 
       - name: Install locked JavaScript dependencies
         run: npm ci
@@ -74,3 +89,12 @@ jobs:
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
+
+      - name: Upload source ZIP fallback (also on failed builds)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: OpenRally-Android-Port-Source-${{ github.sha }}
+          path: OpenRally-Android-Port-Source.zip
+          if-no-files-found: error
+          retention-days: 30
