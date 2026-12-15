@@ -578,6 +578,7 @@ export function useMenuGamepadNavigation({
     handleTabRight,
     setGameState,
     setSelectedVehicleId,
+    setFocusedIndex,
     setView,
   ]);
 
@@ -604,7 +605,7 @@ export function useMenuGamepadNavigation({
       unlockSharedAudioContext().catch(() => {});
       setGameState('playing');
     }
-  }, [setGameState, setView]);
+  }, [setFocusedIndex, setGameState, setView]);
 
   const handleSpecialX = useCallback(() => {
     const curView = viewRef.current;
